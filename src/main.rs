@@ -10,7 +10,7 @@ const WINDOW_WIDTH: i32 = 760;
 const WINDOW_HEIGHT: i32 = 440;
 const PLAYER_SPEED: f32 = 4.0;
 const ROTATION_SPEED: f32 = 2.5;
-const RAY_COUNT: usize = 120;
+const RAY_COUNT: usize = WINDOW_WIDTH as usize;
 const RAY_STEP: f32 = 0.02;
 
 struct Player {
@@ -27,6 +27,12 @@ struct Intersect {
     y: f32,
 }
 
+#[derive(Clone, Copy)]
+enum ViewMode {
+    TwoD,
+    ThreeD,
+}
+
 fn main() -> Result<(), String> {
     let maze = Maze::load_from_file("assets/laberinto.txt")?;
     let mut player = Player {
@@ -35,6 +41,7 @@ fn main() -> Result<(), String> {
         angle: 0.0,
         fov: 60.0_f32.to_radians(),
     };
+    let mut view_mode = ViewMode::TwoD;
     let cell_size = (WINDOW_WIDTH as usize / maze.width).min(WINDOW_HEIGHT as usize / maze.height);
     let framebuffer_width = maze.width * cell_size;
     let framebuffer_height = maze.height * cell_size;
@@ -63,11 +70,24 @@ fn main() -> Result<(), String> {
     println!("Tamano de celda: {}x{} pixeles", cell_size, cell_size);
     println!("FOV preparado: {} grados", player.fov.to_degrees());
     println!("Rayos lanzados: {RAY_COUNT}");
+    println!("TAB: alternar entre vista 2D y 3D");
 
     while !rl.window_should_close() {
         let dt = rl.get_frame_time();
         update_player(&mut player, &maze, &rl, dt);
-        render_maze(&maze, &player, &mut framebuffer, cell_size);
+
+        if rl.is_key_pressed(KeyboardKey::KEY_TAB) {
+            view_mode = match view_mode {
+                ViewMode::TwoD => ViewMode::ThreeD,
+                ViewMode::ThreeD => ViewMode::TwoD,
+            };
+        }
+
+        match view_mode {
+            ViewMode::TwoD => render_maze_2d(&maze, &player, &mut framebuffer, cell_size),
+            ViewMode::ThreeD => render_maze_3d(&maze, &player, &mut framebuffer),
+        }
+
         texture
             .update_texture(framebuffer.pixels())
             .map_err(|error| format!("No se pudo actualizar el framebuffer: {error}"))?;
@@ -139,17 +159,23 @@ fn cast_ray(player_x: f32, player_y: f32, angle: f32, maze: &Maze) -> Option<Int
     None
 }
 
-fn render_maze(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer, cell_size: usize) {
+fn wall_color(wall: char) -> Color {
+    match wall {
+        '+' => Color::BLUE,
+        '-' => Color::RED,
+        '|' => Color::GREEN,
+        _ => Color::WHITE,
+    }
+}
+
+fn render_maze_2d(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer, cell_size: usize) {
     framebuffer.clear(Color::BLACK);
 
     for (y, row) in maze.tiles.iter().enumerate() {
         for (x, tile) in row.iter().enumerate() {
             let color = match tile {
                 Tile::Empty => Color::new(35, 35, 35, 255),
-                Tile::Wall('+') => Color::BLUE,
-                Tile::Wall('-') => Color::RED,
-                Tile::Wall('|') => Color::GREEN,
-                Tile::Wall(_) => Color::WHITE,
+                Tile::Wall(wall) => wall_color(*wall),
                 Tile::PlayerStart => Color::new(35, 35, 35, 255),
                 Tile::Goal => Color::MAGENTA,
             };
@@ -201,4 +227,47 @@ fn render_maze(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer, cell
     let look_x = player_x + (player.angle.cos() * line_length) as i32;
     let look_y = player_y + (player.angle.sin() * line_length) as i32;
     framebuffer.draw_line(player_x, player_y, look_x, look_y, Color::WHITE);
+}
+
+fn render_maze_3d(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer) {
+    let sky_color = Color::new(90, 150, 220, 255);
+    let floor_color = Color::new(55, 55, 55, 255);
+    let half_height = framebuffer.height / 2;
+
+    framebuffer.draw_rect(0, 0, framebuffer.width, half_height, sky_color);
+    framebuffer.draw_rect(
+        0,
+        half_height,
+        framebuffer.width,
+        framebuffer.height - half_height,
+        floor_color,
+    );
+
+    let projection_plane_distance = (framebuffer.width as f32 / 2.0) / (player.fov / 2.0).tan();
+    let column_width = framebuffer.width as f32 / RAY_COUNT as f32;
+
+    for ray_index in 0..RAY_COUNT {
+        let t = ray_index as f32 / (RAY_COUNT - 1) as f32;
+        let ray_angle = player.angle - player.fov / 2.0 + player.fov * t;
+
+        if let Some(intersect) = cast_ray(player.x, player.y, ray_angle, maze) {
+            let corrected_distance =
+                (intersect.distance * (ray_angle - player.angle).cos()).max(0.05);
+            let wall_height = (projection_plane_distance / corrected_distance)
+                .min(framebuffer.height as f32 * 2.0) as i32;
+            let wall_start = (framebuffer.height as i32 / 2 - wall_height / 2).max(0);
+            let wall_end =
+                (framebuffer.height as i32 / 2 + wall_height / 2).min(framebuffer.height as i32);
+            let column_x = (ray_index as f32 * column_width) as usize;
+            let column_w = column_width.ceil() as usize;
+
+            framebuffer.draw_rect(
+                column_x,
+                wall_start as usize,
+                column_w,
+                (wall_end - wall_start) as usize,
+                wall_color(intersect.wall),
+            );
+        }
+    }
 }
