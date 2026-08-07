@@ -35,11 +35,39 @@ impl Framebuffer {
         }
     }
 
+    pub fn draw_line(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: Color) {
+        let dx = x1 - x0;
+        let dy = y1 - y0;
+        let steps = dx.abs().max(dy.abs());
+
+        if steps == 0 {
+            self.set_pixel_if_inside(x0, y0, color);
+            return;
+        }
+
+        for step in 0..=steps {
+            let t = step as f32 / steps as f32;
+            let x = x0 as f32 + dx as f32 * t;
+            let y = y0 as f32 + dy as f32 * t;
+            self.set_pixel_if_inside(x.round() as i32, y.round() as i32, color);
+        }
+    }
+
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
 
+    fn set_pixel_if_inside(&mut self, x: i32, y: i32, color: Color) {
+        if x >= 0 && y >= 0 {
+            self.set_pixel(x as usize, y as usize, color);
+        }
+    }
+
     fn set_pixel(&mut self, x: usize, y: usize, color: Color) {
+        if x >= self.width || y >= self.height {
+            return;
+        }
+
         let index = (y * self.width + x) * 4;
         self.pixels[index] = color.r;
         self.pixels[index + 1] = color.g;

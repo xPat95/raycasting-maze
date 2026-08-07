@@ -95,6 +95,14 @@ impl Maze {
 
         wall_types.into_iter().collect()
     }
+
+    pub fn is_walkable(&self, x: i32, y: i32) -> bool {
+        if x < 0 || y < 0 || x >= self.width as i32 || y >= self.height as i32 {
+            return false;
+        }
+
+        !matches!(self.tiles[y as usize][x as usize], Tile::Wall(_))
+    }
 }
 
 #[cfg(test)]
@@ -113,5 +121,17 @@ mod tests {
         assert_eq!(maze.wall_types(), vec!['+', '-', '|']);
         assert_eq!(maze.tiles[1][1], Tile::PlayerStart);
         assert_eq!(maze.tiles[3][14], Tile::Goal);
+    }
+
+    #[test]
+    fn detects_walkable_cells() {
+        let text = include_str!("../assets/laberinto.txt");
+        let maze = Maze::from_text(text).expect("maze should load");
+
+        assert!(maze.is_walkable(1, 1));
+        assert!(maze.is_walkable(14, 3));
+        assert!(!maze.is_walkable(0, 0));
+        assert!(!maze.is_walkable(-1, 1));
+        assert!(!maze.is_walkable(maze.width as i32, 1));
     }
 }
