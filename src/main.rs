@@ -10,12 +10,21 @@ const WINDOW_WIDTH: i32 = 760;
 const WINDOW_HEIGHT: i32 = 440;
 const PLAYER_SPEED: f32 = 4.0;
 const ROTATION_SPEED: f32 = 2.5;
+const RAY_COUNT: usize = 120;
+const RAY_STEP: f32 = 0.02;
 
 struct Player {
     x: f32,
     y: f32,
     angle: f32,
     fov: f32,
+}
+
+struct Intersect {
+    distance: f32,
+    wall: char,
+    x: f32,
+    y: f32,
 }
 
 fn main() -> Result<(), String> {
@@ -53,6 +62,7 @@ fn main() -> Result<(), String> {
     println!("Tipos de pared encontrados: {:?}", maze.wall_types());
     println!("Tamano de celda: {}x{} pixeles", cell_size, cell_size);
     println!("FOV preparado: {} grados", player.fov.to_degrees());
+    println!("Rayos lanzados: {RAY_COUNT}");
 
     while !rl.window_should_close() {
         let dt = rl.get_frame_time();
@@ -100,6 +110,35 @@ fn update_player(player: &mut Player, maze: &Maze, rl: &RaylibHandle, dt: f32) {
     }
 }
 
+fn cast_ray(player_x: f32, player_y: f32, angle: f32, maze: &Maze) -> Option<Intersect> {
+    let mut distance = 0.0;
+    let max_distance = ((maze.width * maze.width + maze.height * maze.height) as f32).sqrt();
+
+    while distance < max_distance {
+        let x = player_x + distance * angle.cos();
+        let y = player_y + distance * angle.sin();
+        let cell_x = x.floor() as i32;
+        let cell_y = y.floor() as i32;
+
+        if cell_x < 0 || cell_y < 0 || cell_x >= maze.width as i32 || cell_y >= maze.height as i32 {
+            return None;
+        }
+
+        if let Tile::Wall(wall) = maze.tiles[cell_y as usize][cell_x as usize] {
+            return Some(Intersect {
+                distance,
+                wall,
+                x,
+                y,
+            });
+        }
+
+        distance += RAY_STEP;
+    }
+
+    None
+}
+
 fn render_maze(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer, cell_size: usize) {
     framebuffer.clear(Color::BLACK);
 
@@ -121,6 +160,32 @@ fn render_maze(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer, cell
 
     let player_x = (player.x * cell_size as f32) as i32;
     let player_y = (player.y * cell_size as f32) as i32;
+
+    for ray_index in 0..RAY_COUNT {
+        let t = ray_index as f32 / (RAY_COUNT - 1) as f32;
+        let ray_angle = player.angle - player.fov / 2.0 + player.fov * t;
+
+        if let Some(intersect) = cast_ray(player.x, player.y, ray_angle, maze) {
+            let hit_x = (intersect.x * cell_size as f32) as i32;
+            let hit_y = (intersect.y * cell_size as f32) as i32;
+            let base_color = match intersect.wall {
+                '+' => Color::new(120, 170, 255, 255),
+                '-' => Color::new(255, 120, 120, 255),
+                '|' => Color::new(120, 255, 150, 255),
+                _ => Color::WHITE,
+            };
+            let intensity = (1.0 - intersect.distance / 12.0).clamp(0.35, 1.0);
+            let ray_color = Color::new(
+                (base_color.r as f32 * intensity) as u8,
+                (base_color.g as f32 * intensity) as u8,
+                (base_color.b as f32 * intensity) as u8,
+                255,
+            );
+
+            framebuffer.draw_line(player_x, player_y, hit_x, hit_y, ray_color);
+        }
+    }
+
     let player_size = (cell_size / 4).max(4);
     let half_player = player_size / 2;
 
