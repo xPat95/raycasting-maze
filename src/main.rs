@@ -161,9 +161,11 @@ fn cast_ray(player_x: f32, player_y: f32, angle: f32, maze: &Maze) -> Option<Int
 
 fn wall_color(wall: char) -> Color {
     match wall {
-        '+' => Color::BLUE,
+        '~' => Color::BLUE,
         '-' => Color::RED,
         '|' => Color::GREEN,
+        '+' => Color::new(55, 20, 90, 255),
+        '/' => Color::WHITE,
         _ => Color::WHITE,
     }
 }
@@ -195,9 +197,11 @@ fn render_maze_2d(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer, c
             let hit_x = (intersect.x * cell_size as f32) as i32;
             let hit_y = (intersect.y * cell_size as f32) as i32;
             let base_color = match intersect.wall {
-                '+' => Color::new(120, 170, 255, 255),
+                '~' => Color::new(120, 170, 255, 255),
                 '-' => Color::new(255, 120, 120, 255),
                 '|' => Color::new(120, 255, 150, 255),
+                '+' => Color::new(95, 45, 145, 255),
+                '/' => Color::WHITE,
                 _ => Color::WHITE,
             };
             let intensity = (1.0 - intersect.distance / 12.0).clamp(0.35, 1.0);
