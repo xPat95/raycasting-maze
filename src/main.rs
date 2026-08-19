@@ -9,7 +9,6 @@ use raylib::prelude::*;
 const WINDOW_WIDTH: i32 = 760;
 const WINDOW_HEIGHT: i32 = 440;
 const PLAYER_SPEED: f32 = 4.0;
-const ROTATION_SPEED: f32 = 2.5;
 const MOUSE_SENSITIVITY: f32 = 0.003;
 const RAY_COUNT: usize = WINDOW_WIDTH as usize;
 const RAY_STEP: f32 = 0.02;
@@ -107,27 +106,30 @@ fn update_player(player: &mut Player, maze: &Maze, rl: &RaylibHandle, dt: f32) {
     let mouse_delta = rl.get_mouse_delta();
     player.angle += mouse_delta.x * MOUSE_SENSITIVITY;
 
-    if rl.is_key_down(KeyboardKey::KEY_A) {
-        player.angle -= ROTATION_SPEED * dt;
-    }
-
-    if rl.is_key_down(KeyboardKey::KEY_D) {
-        player.angle += ROTATION_SPEED * dt;
-    }
-
-    let mut movement = 0.0;
+    let mut forward_movement = 0.0;
+    let mut side_movement = 0.0;
 
     if rl.is_key_down(KeyboardKey::KEY_W) {
-        movement += PLAYER_SPEED * dt;
+        forward_movement += PLAYER_SPEED * dt;
     }
 
     if rl.is_key_down(KeyboardKey::KEY_S) {
-        movement -= PLAYER_SPEED * dt;
+        forward_movement -= PLAYER_SPEED * dt;
     }
 
-    if movement != 0.0 {
-        let new_x = player.x + player.angle.cos() * movement;
-        let new_y = player.y + player.angle.sin() * movement;
+    if rl.is_key_down(KeyboardKey::KEY_A) {
+        side_movement -= PLAYER_SPEED * dt;
+    }
+
+    if rl.is_key_down(KeyboardKey::KEY_D) {
+        side_movement += PLAYER_SPEED * dt;
+    }
+
+    if forward_movement != 0.0 || side_movement != 0.0 {
+        let new_x =
+            player.x + player.angle.cos() * forward_movement - player.angle.sin() * side_movement;
+        let new_y =
+            player.y + player.angle.sin() * forward_movement + player.angle.cos() * side_movement;
 
         if maze.is_walkable(new_x.floor() as i32, new_y.floor() as i32) {
             player.x = new_x;
