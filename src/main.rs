@@ -10,6 +10,7 @@ const WINDOW_WIDTH: i32 = 760;
 const WINDOW_HEIGHT: i32 = 440;
 const PLAYER_SPEED: f32 = 4.0;
 const ROTATION_SPEED: f32 = 2.5;
+const MOUSE_SENSITIVITY: f32 = 0.003;
 const RAY_COUNT: usize = WINDOW_WIDTH as usize;
 const RAY_STEP: f32 = 0.02;
 
@@ -53,6 +54,7 @@ fn main() -> Result<(), String> {
         .build();
 
     rl.set_target_fps(60);
+    rl.disable_cursor();
 
     let image = Image::gen_image_color(
         framebuffer.width as i32,
@@ -102,6 +104,9 @@ fn main() -> Result<(), String> {
 }
 
 fn update_player(player: &mut Player, maze: &Maze, rl: &RaylibHandle, dt: f32) {
+    let mouse_delta = rl.get_mouse_delta();
+    player.angle += mouse_delta.x * MOUSE_SENSITIVITY;
+
     if rl.is_key_down(KeyboardKey::KEY_A) {
         player.angle -= ROTATION_SPEED * dt;
     }
