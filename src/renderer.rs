@@ -43,8 +43,7 @@ pub fn render_maze_2d(
     let player_y = (player.y * cell_size as f32) as i32;
 
     for ray_index in 0..RAY_COUNT {
-        let t = ray_index as f32 / (RAY_COUNT - 1) as f32;
-        let ray_angle = player.angle - player.fov / 2.0 + player.fov * t;
+        let ray_angle = ray_angle_for_column(ray_index, RAY_COUNT, player.angle, player.fov);
 
         if let Some(intersect) = cast_ray(player.x, player.y, ray_angle, maze) {
             let hit_x = (intersect.x * cell_size as f32) as i32;
@@ -107,8 +106,7 @@ pub fn render_maze_3d(
     let column_width = framebuffer.width as f32 / RAY_COUNT as f32;
 
     for ray_index in 0..RAY_COUNT {
-        let t = ray_index as f32 / (RAY_COUNT - 1) as f32;
-        let ray_angle = player.angle - player.fov / 2.0 + player.fov * t;
+        let ray_angle = ray_angle_for_column(ray_index, RAY_COUNT, player.angle, player.fov);
 
         if let Some(intersect) = cast_ray(player.x, player.y, ray_angle, maze) {
             let corrected_distance =
@@ -135,4 +133,11 @@ pub fn render_maze_3d(
             }
         }
     }
+}
+
+fn ray_angle_for_column(column: usize, column_count: usize, player_angle: f32, fov: f32) -> f32 {
+    let camera_x = 2.0 * column as f32 / (column_count - 1) as f32 - 1.0;
+    let angle_offset = (camera_x * (fov / 2.0).tan()).atan();
+
+    player_angle + angle_offset
 }
