@@ -2,8 +2,6 @@ use crate::caster::{Intersect, WallSide};
 use raylib::prelude::*;
 
 pub const WALL_HEIGHT_BLOCKS: f32 = 3.0;
-pub const WALL_TEXTURE_PATH: &str = "assets/textures/walls/Overworld";
-pub const FLOOR_TEXTURE_PATH: &str = "assets/textures/floors/overworld.png";
 
 pub struct WallTextures {
     wall1: Image,
@@ -79,11 +77,12 @@ pub fn texture_y_from_screen(
 
 #[cfg(test)]
 mod tests {
-    use super::{FloorTexture, WallTextures, FLOOR_TEXTURE_PATH, WALL_TEXTURE_PATH};
+    use super::{FloorTexture, WallTextures};
 
     #[test]
     fn loads_current_wall_textures() {
-        let textures = WallTextures::load(WALL_TEXTURE_PATH).expect("wall textures should load");
+        let textures = WallTextures::load("assets/textures/walls/Overworld")
+            .expect("wall textures should load");
 
         assert!(textures.wall1.width() > 0);
         assert!(textures.wall2.width() > 0);
@@ -92,7 +91,8 @@ mod tests {
 
     #[test]
     fn loads_current_floor_texture() {
-        let texture = FloorTexture::load(FLOOR_TEXTURE_PATH).expect("floor texture should load");
+        let texture = FloorTexture::load("assets/textures/floors/overworld.png")
+            .expect("floor texture should load");
 
         assert!(texture.image.width() > 0);
         assert!(texture.image.height() > 0);
