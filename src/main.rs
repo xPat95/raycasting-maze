@@ -14,6 +14,8 @@ const RAY_COUNT: usize = WINDOW_WIDTH as usize;
 const RAY_STEP: f32 = 0.02;
 const MINIMAP_CELL_SIZE: i32 = 8;
 const MINIMAP_MARGIN: i32 = 10;
+const WALL_HEIGHT_BLOCKS: f32 = 3.0;
+const WALL_TEXTURE_PATH: &str = "assets/textures/walls/Overworld";
 
 struct Player {
     x: f32,
@@ -27,6 +29,19 @@ struct Intersect {
     wall: char,
     x: f32,
     y: f32,
+    side: WallSide,
+}
+
+#[derive(Clone, Copy)]
+enum WallSide {
+    Vertical,
+    Horizontal,
+}
+
+struct WallTextures {
+    wall1: Image,
+    wall2: Image,
+    wall3: Image,
 }
 
 #[derive(Clone, Copy)]
@@ -65,6 +80,7 @@ fn main() -> Result<(), String> {
     let mut texture = rl
         .load_texture_from_image(&thread, &image)
         .map_err(|error| format!("No se pudo crear la textura del framebuffer: {error}"))?;
+    let wall_textures = WallTextures::load(WALL_TEXTURE_PATH)?;
 
     println!("Laberinto cargado: {}x{}", maze.width, maze.height);
     println!("Inicio del jugador: {:?}", maze.player_start);
@@ -88,7 +104,7 @@ fn main() -> Result<(), String> {
 
         match view_mode {
             ViewMode::TwoD => render_maze_2d(&maze, &player, &mut framebuffer, cell_size),
-            ViewMode::ThreeD => render_maze_3d(&maze, &player, &mut framebuffer),
+            ViewMode::ThreeD => render_maze_3d(&maze, &player, &mut framebuffer, &wall_textures),
         }
 
         texture
@@ -107,6 +123,28 @@ fn main() -> Result<(), String> {
     }
 
     Ok(())
+}
+
+impl WallTextures {
+    fn load(base_path: &str) -> Result<WallTextures, String> {
+        Ok(WallTextures {
+            wall1: Image::load_image(&format!("{base_path}/wall1.png"))
+                .map_err(|error| format!("No se pudo cargar wall1.png: {error}"))?,
+            wall2: Image::load_image(&format!("{base_path}/wall2.png"))
+                .map_err(|error| format!("No se pudo cargar wall2.png: {error}"))?,
+            wall3: Image::load_image(&format!("{base_path}/wall3.png"))
+                .map_err(|error| format!("No se pudo cargar wall3.png: {error}"))?,
+        })
+    }
+
+    fn get(&self, wall: char) -> &Image {
+        match wall {
+            '@' => &self.wall1,
+            '#' => &self.wall2,
+            '%' => &self.wall3,
+            _ => &self.wall1,
+        }
+    }
 }
 
 fn update_player(player: &mut Player, maze: &Maze, rl: &RaylibHandle, dt: f32) {
@@ -148,10 +186,14 @@ fn update_player(player: &mut Player, maze: &Maze, rl: &RaylibHandle, dt: f32) {
 fn cast_ray(player_x: f32, player_y: f32, angle: f32, maze: &Maze) -> Option<Intersect> {
     let mut distance = 0.0;
     let max_distance = ((maze.width * maze.width + maze.height * maze.height) as f32).sqrt();
+    let mut previous_cell_x = player_x.floor() as i32;
+    let mut previous_cell_y = player_y.floor() as i32;
+    let direction_x = angle.cos();
+    let direction_y = angle.sin();
 
     while distance < max_distance {
-        let x = player_x + distance * angle.cos();
-        let y = player_y + distance * angle.sin();
+        let x = player_x + distance * direction_x;
+        let y = player_y + distance * direction_y;
         let cell_x = x.floor() as i32;
         let cell_y = y.floor() as i32;
 
@@ -159,16 +201,111 @@ fn cast_ray(player_x: f32, player_y: f32, angle: f32, maze: &Maze) -> Option<Int
             return None;
         }
 
-        if let Tile::Wall(wall) = maze.tiles[cell_y as usize][cell_x as usize] {
+        if let Some(intersect) = wall_hit_in_step(
+            player_x,
+            player_y,
+            direction_x,
+            direction_y,
+            previous_cell_x,
+            previous_cell_y,
+            cell_x,
+            cell_y,
+            maze,
+        ) {
+            return Some(intersect);
+        }
+
+        previous_cell_x = cell_x;
+        previous_cell_y = cell_y;
+        distance += RAY_STEP;
+    }
+
+    None
+}
+
+fn wall_hit_in_step(
+    player_x: f32,
+    player_y: f32,
+    direction_x: f32,
+    direction_y: f32,
+    previous_cell_x: i32,
+    previous_cell_y: i32,
+    cell_x: i32,
+    cell_y: i32,
+    maze: &Maze,
+) -> Option<Intersect> {
+    let moved_x = cell_x != previous_cell_x;
+    let moved_y = cell_y != previous_cell_y;
+
+    if !moved_x && !moved_y {
+        return None;
+    }
+
+    let vertical_distance = if moved_x && direction_x != 0.0 {
+        let boundary_x = if cell_x > previous_cell_x {
+            cell_x as f32
+        } else {
+            previous_cell_x as f32
+        };
+
+        Some((boundary_x - player_x) / direction_x)
+    } else {
+        None
+    };
+
+    let horizontal_distance = if moved_y && direction_y != 0.0 {
+        let boundary_y = if cell_y > previous_cell_y {
+            cell_y as f32
+        } else {
+            previous_cell_y as f32
+        };
+
+        Some((boundary_y - player_y) / direction_y)
+    } else {
+        None
+    };
+
+    let mut hits = Vec::new();
+
+    match (vertical_distance, horizontal_distance) {
+        (Some(vertical), Some(horizontal)) if vertical < horizontal => {
+            hits.push((vertical, cell_x, previous_cell_y, WallSide::Vertical));
+            hits.push((horizontal, cell_x, cell_y, WallSide::Horizontal));
+        }
+        (Some(vertical), Some(horizontal)) => {
+            hits.push((horizontal, previous_cell_x, cell_y, WallSide::Horizontal));
+            hits.push((vertical, cell_x, cell_y, WallSide::Vertical));
+        }
+        (Some(vertical), None) => {
+            hits.push((vertical, cell_x, cell_y, WallSide::Vertical));
+        }
+        (None, Some(horizontal)) => {
+            hits.push((horizontal, cell_x, cell_y, WallSide::Horizontal));
+        }
+        (None, None) => {}
+    }
+
+    for (distance, check_x, check_y, side) in hits {
+        if check_x < 0
+            || check_y < 0
+            || check_x >= maze.width as i32
+            || check_y >= maze.height as i32
+        {
+            return None;
+        }
+
+        if let Tile::Wall(wall) = maze.tiles[check_y as usize][check_x as usize] {
+            let hit_x = player_x + direction_x * distance;
+            let hit_y = player_y + direction_y * distance;
+
             return Some(Intersect {
                 distance,
                 wall,
-                x,
-                y,
+                x: hit_x,
+                y: hit_y,
+                side,
             });
         }
-
-        distance += RAY_STEP;
     }
 
     None
@@ -176,11 +313,9 @@ fn cast_ray(player_x: f32, player_y: f32, angle: f32, maze: &Maze) -> Option<Int
 
 fn wall_color(wall: char) -> Color {
     match wall {
-        '~' => Color::BLUE,
-        '-' => Color::RED,
-        '|' => Color::GREEN,
-        '+' => Color::new(55, 20, 90, 255),
-        '/' => Color::WHITE,
+        '@' => Color::BLUE,
+        '#' => Color::new(55, 20, 90, 255),
+        '%' => Color::WHITE,
         _ => Color::WHITE,
     }
 }
@@ -212,11 +347,9 @@ fn render_maze_2d(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer, c
             let hit_x = (intersect.x * cell_size as f32) as i32;
             let hit_y = (intersect.y * cell_size as f32) as i32;
             let base_color = match intersect.wall {
-                '~' => Color::new(120, 170, 255, 255),
-                '-' => Color::new(255, 120, 120, 255),
-                '|' => Color::new(120, 255, 150, 255),
-                '+' => Color::new(95, 45, 145, 255),
-                '/' => Color::WHITE,
+                '@' => Color::new(120, 170, 255, 255),
+                '#' => Color::new(95, 45, 145, 255),
+                '%' => Color::WHITE,
                 _ => Color::WHITE,
             };
             let intensity = (1.0 - intersect.distance / 12.0).clamp(0.35, 1.0);
@@ -248,7 +381,12 @@ fn render_maze_2d(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer, c
     framebuffer.draw_line(player_x, player_y, look_x, look_y, Color::WHITE);
 }
 
-fn render_maze_3d(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer) {
+fn render_maze_3d(
+    maze: &Maze,
+    player: &Player,
+    framebuffer: &mut Framebuffer,
+    wall_textures: &WallTextures,
+) {
     let sky_color = Color::new(90, 150, 220, 255);
     let floor_color = Color::new(55, 55, 55, 255);
     let half_height = framebuffer.height / 2;
@@ -272,22 +410,63 @@ fn render_maze_3d(maze: &Maze, player: &Player, framebuffer: &mut Framebuffer) {
         if let Some(intersect) = cast_ray(player.x, player.y, ray_angle, maze) {
             let corrected_distance =
                 (intersect.distance * (ray_angle - player.angle).cos()).max(0.05);
-            let wall_height = (projection_plane_distance / corrected_distance)
+            let wall_height = (projection_plane_distance * WALL_HEIGHT_BLOCKS / corrected_distance)
                 .min(framebuffer.height as f32 * 2.0) as i32;
-            let wall_start = (framebuffer.height as i32 / 2 - wall_height / 2).max(0);
-            let wall_end =
-                (framebuffer.height as i32 / 2 + wall_height / 2).min(framebuffer.height as i32);
+            let wall_top = framebuffer.height as i32 / 2 - wall_height / 2;
+            let wall_bottom = framebuffer.height as i32 / 2 + wall_height / 2;
+            let wall_start = wall_top.max(0);
+            let wall_end = wall_bottom.min(framebuffer.height as i32);
             let column_x = (ray_index as f32 * column_width) as usize;
             let column_w = column_width.ceil() as usize;
+            let wall_texture = wall_textures.get(intersect.wall);
+            let texture_x = texture_x_from_intersect(&intersect, ray_angle, wall_texture);
 
-            framebuffer.draw_rect(
-                column_x,
-                wall_start as usize,
-                column_w,
-                (wall_end - wall_start) as usize,
-                wall_color(intersect.wall),
-            );
+            for screen_y in wall_start..wall_end {
+                let texture_y =
+                    texture_y_from_screen(screen_y, wall_top, wall_height, wall_texture);
+                let color = wall_texture.get_color(texture_x, texture_y);
+
+                for x in column_x..(column_x + column_w).min(framebuffer.width) {
+                    framebuffer.draw_pixel(x, screen_y as usize, color);
+                }
+            }
         }
+    }
+}
+
+fn texture_x_from_intersect(intersect: &Intersect, ray_angle: f32, texture: &Image) -> i32 {
+    let mut texture_position = match intersect.side {
+        WallSide::Vertical => intersect.y - intersect.y.floor(),
+        WallSide::Horizontal => intersect.x - intersect.x.floor(),
+    };
+
+    if matches!(intersect.side, WallSide::Vertical) && ray_angle.cos() > 0.0
+        || matches!(intersect.side, WallSide::Horizontal) && ray_angle.sin() < 0.0
+    {
+        texture_position = 1.0 - texture_position;
+    }
+
+    (texture_position.clamp(0.0, 0.999) * texture.width() as f32) as i32
+}
+
+fn texture_y_from_screen(screen_y: i32, wall_start: i32, wall_height: i32, texture: &Image) -> i32 {
+    let wall_position = (screen_y - wall_start) as f32 / wall_height.max(1) as f32;
+    let repeated_position = (wall_position * WALL_HEIGHT_BLOCKS).fract();
+
+    (repeated_position.clamp(0.0, 0.999) * texture.height() as f32) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WallTextures, WALL_TEXTURE_PATH};
+
+    #[test]
+    fn loads_current_wall_textures() {
+        let textures = WallTextures::load(WALL_TEXTURE_PATH).expect("wall textures should load");
+
+        assert!(textures.wall1.width() > 0);
+        assert!(textures.wall2.width() > 0);
+        assert!(textures.wall3.width() > 0);
     }
 }
 

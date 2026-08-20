@@ -49,7 +49,7 @@ impl Maze {
             for (x, character) in row.chars().enumerate() {
                 let tile = match character {
                     ' ' => Tile::Empty,
-                    '+' | '-' | '|' | '~' | '/' => Tile::Wall(character),
+                    '@' | '#' | '%' => Tile::Wall(character),
                     'p' => {
                         if player_start.replace((x, y)).is_some() {
                             return Err("El laberinto tiene mas de un inicio p".to_string());
@@ -118,7 +118,7 @@ mod tests {
         assert_eq!(maze.height, 11);
         assert_eq!(maze.player_start, (1, 1));
         assert_eq!(maze.goal, (14, 3));
-        assert_eq!(maze.wall_types(), vec!['+', '-', '/', '|', '~']);
+        assert_eq!(maze.wall_types(), vec!['#', '%', '@']);
         assert_eq!(maze.tiles[1][1], Tile::PlayerStart);
         assert_eq!(maze.tiles[3][14], Tile::Goal);
     }

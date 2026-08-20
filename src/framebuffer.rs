@@ -57,6 +57,10 @@ impl Framebuffer {
         &self.pixels
     }
 
+    pub fn draw_pixel(&mut self, x: usize, y: usize, color: Color) {
+        self.set_pixel(x, y, color);
+    }
+
     fn set_pixel_if_inside(&mut self, x: i32, y: i32, color: Color) {
         if x >= 0 && y >= 0 {
             self.set_pixel(x as usize, y as usize, color);
