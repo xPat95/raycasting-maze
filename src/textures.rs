@@ -3,11 +3,16 @@ use raylib::prelude::*;
 
 pub const WALL_HEIGHT_BLOCKS: f32 = 3.0;
 pub const WALL_TEXTURE_PATH: &str = "assets/textures/walls/Overworld";
+pub const FLOOR_TEXTURE_PATH: &str = "assets/textures/floors/overworld.png";
 
 pub struct WallTextures {
     wall1: Image,
     wall2: Image,
     wall3: Image,
+}
+
+pub struct FloorTexture {
+    image: Image,
 }
 
 impl WallTextures {
@@ -29,6 +34,19 @@ impl WallTextures {
             '%' => &self.wall3,
             _ => &self.wall1,
         }
+    }
+}
+
+impl FloorTexture {
+    pub fn load(path: &str) -> Result<FloorTexture, String> {
+        Ok(FloorTexture {
+            image: Image::load_image(path)
+                .map_err(|error| format!("No se pudo cargar la textura de suelo: {error}"))?,
+        })
+    }
+
+    pub fn image(&self) -> &Image {
+        &self.image
     }
 }
 
@@ -61,7 +79,7 @@ pub fn texture_y_from_screen(
 
 #[cfg(test)]
 mod tests {
-    use super::{WallTextures, WALL_TEXTURE_PATH};
+    use super::{FloorTexture, WallTextures, FLOOR_TEXTURE_PATH, WALL_TEXTURE_PATH};
 
     #[test]
     fn loads_current_wall_textures() {
@@ -70,5 +88,13 @@ mod tests {
         assert!(textures.wall1.width() > 0);
         assert!(textures.wall2.width() > 0);
         assert!(textures.wall3.width() > 0);
+    }
+
+    #[test]
+    fn loads_current_floor_texture() {
+        let texture = FloorTexture::load(FLOOR_TEXTURE_PATH).expect("floor texture should load");
+
+        assert!(texture.image.width() > 0);
+        assert!(texture.image.height() > 0);
     }
 }

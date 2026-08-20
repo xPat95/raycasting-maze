@@ -3,11 +3,12 @@ use crate::framebuffer::Framebuffer;
 use crate::maze::{Maze, Tile};
 use crate::player::Player;
 use crate::textures::{
-    texture_x_from_intersect, texture_y_from_screen, WallTextures, WALL_HEIGHT_BLOCKS,
+    texture_x_from_intersect, texture_y_from_screen, FloorTexture, WallTextures, WALL_HEIGHT_BLOCKS,
 };
 use raylib::prelude::*;
 
 pub const RAY_COUNT: usize = crate::WINDOW_WIDTH as usize;
+const CAMERA_HEIGHT: f32 = 1.5;
 
 pub fn wall_color(wall: char) -> Color {
     match wall {
@@ -88,19 +89,14 @@ pub fn render_maze_3d(
     player: &Player,
     framebuffer: &mut Framebuffer,
     wall_textures: &WallTextures,
+    floor_texture: &FloorTexture,
 ) {
     let sky_color = Color::new(90, 150, 220, 255);
-    let floor_color = Color::new(55, 55, 55, 255);
     let half_height = framebuffer.height / 2;
 
     framebuffer.draw_rect(0, 0, framebuffer.width, half_height, sky_color);
-    framebuffer.draw_rect(
-        0,
-        half_height,
-        framebuffer.width,
-        framebuffer.height - half_height,
-        floor_color,
-    );
+
+    render_floor(framebuffer, player, floor_texture);
 
     let projection_plane_distance = (framebuffer.width as f32 / 2.0) / (player.fov / 2.0).tan();
     let column_width = framebuffer.width as f32 / RAY_COUNT as f32;
@@ -131,6 +127,32 @@ pub fn render_maze_3d(
                     framebuffer.draw_pixel(x, screen_y as usize, color);
                 }
             }
+        }
+    }
+}
+
+fn render_floor(framebuffer: &mut Framebuffer, player: &Player, floor_texture: &FloorTexture) {
+    let texture = floor_texture.image();
+    let horizon = framebuffer.height as i32 / 2;
+    let projection_plane_distance = (framebuffer.width as f32 / 2.0) / (player.fov / 2.0).tan();
+
+    for screen_y in horizon..framebuffer.height as i32 {
+        let screen_distance_from_horizon = (screen_y - horizon).max(1) as f32;
+        let row_distance = CAMERA_HEIGHT * projection_plane_distance / screen_distance_from_horizon;
+
+        for screen_x in 0..framebuffer.width {
+            let ray_angle =
+                ray_angle_for_column(screen_x, framebuffer.width, player.angle, player.fov);
+            let corrected_distance = row_distance / (ray_angle - player.angle).cos();
+            let world_x = player.x + ray_angle.cos() * corrected_distance;
+            let world_y = player.y + ray_angle.sin() * corrected_distance;
+            let texture_x =
+                ((world_x - world_x.floor()).clamp(0.0, 0.999) * texture.width() as f32) as i32;
+            let texture_y =
+                ((world_y - world_y.floor()).clamp(0.0, 0.999) * texture.height() as f32) as i32;
+            let color = texture.get_color(texture_x, texture_y);
+
+            framebuffer.draw_pixel(screen_x, screen_y as usize, color);
         }
     }
 }

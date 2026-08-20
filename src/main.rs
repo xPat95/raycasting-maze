@@ -12,7 +12,7 @@ use minimap::draw_minimap;
 use player::{update_player, Player};
 use raylib::prelude::*;
 use renderer::{render_maze_2d, render_maze_3d, RAY_COUNT};
-use textures::{WallTextures, WALL_TEXTURE_PATH};
+use textures::{FloorTexture, WallTextures, FLOOR_TEXTURE_PATH, WALL_TEXTURE_PATH};
 
 pub const WINDOW_WIDTH: i32 = 760;
 const WINDOW_HEIGHT: i32 = 440;
@@ -52,6 +52,7 @@ fn main() -> Result<(), String> {
         .load_texture_from_image(&thread, &image)
         .map_err(|error| format!("No se pudo crear la textura del framebuffer: {error}"))?;
     let wall_textures = WallTextures::load(WALL_TEXTURE_PATH)?;
+    let floor_texture = FloorTexture::load(FLOOR_TEXTURE_PATH)?;
 
     println!("Laberinto cargado: {}x{}", maze.width, maze.height);
     println!("Inicio del jugador: {:?}", maze.player_start);
@@ -75,7 +76,13 @@ fn main() -> Result<(), String> {
 
         match view_mode {
             ViewMode::TwoD => render_maze_2d(&maze, &player, &mut framebuffer, cell_size),
-            ViewMode::ThreeD => render_maze_3d(&maze, &player, &mut framebuffer, &wall_textures),
+            ViewMode::ThreeD => render_maze_3d(
+                &maze,
+                &player,
+                &mut framebuffer,
+                &wall_textures,
+                &floor_texture,
+            ),
         }
 
         texture
