@@ -1,0 +1,138 @@
+use crate::caster::cast_ray;
+use crate::framebuffer::Framebuffer;
+use crate::maze::{Maze, Tile};
+use crate::player::Player;
+use crate::textures::{
+    texture_x_from_intersect, texture_y_from_screen, WallTextures, WALL_HEIGHT_BLOCKS,
+};
+use raylib::prelude::*;
+
+pub const RAY_COUNT: usize = crate::WINDOW_WIDTH as usize;
+
+pub fn wall_color(wall: char) -> Color {
+    match wall {
+        '@' => Color::BLUE,
+        '#' => Color::new(55, 20, 90, 255),
+        '%' => Color::WHITE,
+        _ => Color::WHITE,
+    }
+}
+
+pub fn render_maze_2d(
+    maze: &Maze,
+    player: &Player,
+    framebuffer: &mut Framebuffer,
+    cell_size: usize,
+) {
+    framebuffer.clear(Color::BLACK);
+
+    for (y, row) in maze.tiles.iter().enumerate() {
+        for (x, tile) in row.iter().enumerate() {
+            let color = match tile {
+                Tile::Empty => Color::new(35, 35, 35, 255),
+                Tile::Wall(wall) => wall_color(*wall),
+                Tile::PlayerStart => Color::new(35, 35, 35, 255),
+                Tile::Goal => Color::MAGENTA,
+            };
+
+            framebuffer.draw_rect(x * cell_size, y * cell_size, cell_size, cell_size, color);
+        }
+    }
+
+    let player_x = (player.x * cell_size as f32) as i32;
+    let player_y = (player.y * cell_size as f32) as i32;
+
+    for ray_index in 0..RAY_COUNT {
+        let t = ray_index as f32 / (RAY_COUNT - 1) as f32;
+        let ray_angle = player.angle - player.fov / 2.0 + player.fov * t;
+
+        if let Some(intersect) = cast_ray(player.x, player.y, ray_angle, maze) {
+            let hit_x = (intersect.x * cell_size as f32) as i32;
+            let hit_y = (intersect.y * cell_size as f32) as i32;
+            let base_color = match intersect.wall {
+                '@' => Color::new(120, 170, 255, 255),
+                '#' => Color::new(95, 45, 145, 255),
+                '%' => Color::WHITE,
+                _ => Color::WHITE,
+            };
+            let intensity = (1.0 - intersect.distance / 12.0).clamp(0.35, 1.0);
+            let ray_color = Color::new(
+                (base_color.r as f32 * intensity) as u8,
+                (base_color.g as f32 * intensity) as u8,
+                (base_color.b as f32 * intensity) as u8,
+                255,
+            );
+
+            framebuffer.draw_line(player_x, player_y, hit_x, hit_y, ray_color);
+        }
+    }
+
+    let player_size = (cell_size / 4).max(4);
+    let half_player = player_size / 2;
+
+    framebuffer.draw_rect(
+        (player_x as usize).saturating_sub(half_player),
+        (player_y as usize).saturating_sub(half_player),
+        player_size,
+        player_size,
+        Color::YELLOW,
+    );
+
+    let line_length = cell_size as f32 * 0.45;
+    let look_x = player_x + (player.angle.cos() * line_length) as i32;
+    let look_y = player_y + (player.angle.sin() * line_length) as i32;
+    framebuffer.draw_line(player_x, player_y, look_x, look_y, Color::WHITE);
+}
+
+pub fn render_maze_3d(
+    maze: &Maze,
+    player: &Player,
+    framebuffer: &mut Framebuffer,
+    wall_textures: &WallTextures,
+) {
+    let sky_color = Color::new(90, 150, 220, 255);
+    let floor_color = Color::new(55, 55, 55, 255);
+    let half_height = framebuffer.height / 2;
+
+    framebuffer.draw_rect(0, 0, framebuffer.width, half_height, sky_color);
+    framebuffer.draw_rect(
+        0,
+        half_height,
+        framebuffer.width,
+        framebuffer.height - half_height,
+        floor_color,
+    );
+
+    let projection_plane_distance = (framebuffer.width as f32 / 2.0) / (player.fov / 2.0).tan();
+    let column_width = framebuffer.width as f32 / RAY_COUNT as f32;
+
+    for ray_index in 0..RAY_COUNT {
+        let t = ray_index as f32 / (RAY_COUNT - 1) as f32;
+        let ray_angle = player.angle - player.fov / 2.0 + player.fov * t;
+
+        if let Some(intersect) = cast_ray(player.x, player.y, ray_angle, maze) {
+            let corrected_distance =
+                (intersect.distance * (ray_angle - player.angle).cos()).max(0.05);
+            let wall_height = (projection_plane_distance * WALL_HEIGHT_BLOCKS / corrected_distance)
+                .min(framebuffer.height as f32 * 2.0) as i32;
+            let wall_top = framebuffer.height as i32 / 2 - wall_height / 2;
+            let wall_bottom = framebuffer.height as i32 / 2 + wall_height / 2;
+            let wall_start = wall_top.max(0);
+            let wall_end = wall_bottom.min(framebuffer.height as i32);
+            let column_x = (ray_index as f32 * column_width) as usize;
+            let column_w = column_width.ceil() as usize;
+            let wall_texture = wall_textures.get(intersect.wall);
+            let texture_x = texture_x_from_intersect(&intersect, ray_angle, wall_texture);
+
+            for screen_y in wall_start..wall_end {
+                let texture_y =
+                    texture_y_from_screen(screen_y, wall_top, wall_height, wall_texture);
+                let color = wall_texture.get_color(texture_x, texture_y);
+
+                for x in column_x..(column_x + column_w).min(framebuffer.width) {
+                    framebuffer.draw_pixel(x, screen_y as usize, color);
+                }
+            }
+        }
+    }
+}
