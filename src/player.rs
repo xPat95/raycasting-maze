@@ -22,7 +22,7 @@ impl Player {
     }
 }
 
-pub fn update_player(player: &mut Player, maze: &Maze, rl: &RaylibHandle, dt: f32) {
+pub fn update_player(player: &mut Player, maze: &Maze, rl: &RaylibHandle, dt: f32) -> bool {
     let mouse_delta = rl.get_mouse_delta();
     player.angle += mouse_delta.x * MOUSE_SENSITIVITY;
 
@@ -52,8 +52,12 @@ pub fn update_player(player: &mut Player, maze: &Maze, rl: &RaylibHandle, dt: f3
             player.y + player.angle.sin() * forward_movement + player.angle.cos() * side_movement;
 
         if maze.is_walkable(new_x.floor() as i32, new_y.floor() as i32) {
+            let moved = new_x != player.x || new_y != player.y;
             player.x = new_x;
             player.y = new_y;
+            return moved;
         }
     }
+
+    false
 }

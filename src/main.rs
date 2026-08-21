@@ -1,3 +1,4 @@
+mod audio;
 mod caster;
 mod framebuffer;
 mod level;
@@ -7,6 +8,7 @@ mod player;
 mod renderer;
 mod textures;
 
+use audio::GameAudio;
 use level::{load_level, LoadedLevel};
 use minimap::draw_minimap;
 use player::update_player;
@@ -34,6 +36,10 @@ fn main() -> Result<(), String> {
     rl.set_target_fps(60);
     rl.disable_cursor();
 
+    let audio_device = RaylibAudio::init_audio_device()
+        .map_err(|error| format!("No se pudo inicializar el audio: {error}"))?;
+    let mut game_audio = GameAudio::load(&audio_device)?;
+
     let mut texture = create_framebuffer_texture(&mut rl, &thread, &level)?;
 
     print_level_info(&level);
@@ -43,7 +49,11 @@ fn main() -> Result<(), String> {
 
     while !rl.window_should_close() {
         let dt = rl.get_frame_time();
-        update_player(&mut level.player, &level.maze, &rl, dt);
+        game_audio.update(dt);
+
+        let player_moved = update_player(&mut level.player, &level.maze, &rl, dt);
+        game_audio.play_steps_if_moved(player_moved);
+
         let _goal_reached = level.reached_goal();
         let _next_level = level.next_level_index();
 

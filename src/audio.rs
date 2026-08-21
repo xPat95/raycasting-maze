@@ -1,0 +1,48 @@
+use raylib::prelude::*;
+
+const MUSIC_PATH: &str = "assets/audio/music/background.mp3";
+const STEP_SOUND_PATH: &str = "assets/audio/sfx/steps.ogg";
+
+const MUSIC_VOLUME: f32 = 0.35;
+const STEP_VOLUME: f32 = 0.65;
+const STEP_INTERVAL: f32 = 0.32;
+
+pub struct GameAudio<'a> {
+    music: Music<'a>,
+    steps: Sound<'a>,
+    step_timer: f32,
+}
+
+impl<'a> GameAudio<'a> {
+    pub fn load(audio: &'a RaylibAudio) -> Result<GameAudio<'a>, String> {
+        let mut music = audio
+            .new_music(MUSIC_PATH)
+            .map_err(|error| format!("No se pudo cargar la musica de fondo: {error}"))?;
+        music.set_looping(true);
+        music.set_volume(MUSIC_VOLUME);
+        music.play_stream();
+
+        let steps = audio
+            .new_sound(STEP_SOUND_PATH)
+            .map_err(|error| format!("No se pudo cargar el sonido de pasos: {error}"))?;
+        steps.set_volume(STEP_VOLUME);
+
+        Ok(GameAudio {
+            music,
+            steps,
+            step_timer: STEP_INTERVAL,
+        })
+    }
+
+    pub fn update(&mut self, dt: f32) {
+        self.music.update_stream();
+        self.step_timer += dt;
+    }
+
+    pub fn play_steps_if_moved(&mut self, moved: bool) {
+        if moved && self.step_timer >= STEP_INTERVAL {
+            self.steps.play();
+            self.step_timer = 0.0;
+        }
+    }
+}
