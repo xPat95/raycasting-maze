@@ -65,11 +65,11 @@ pub fn texture_x_from_intersect(intersect: &Intersect, ray_angle: f32, texture: 
 
 pub fn texture_y_from_screen(
     screen_y: i32,
-    wall_start: i32,
-    wall_height: i32,
+    wall_top: f32,
+    projected_wall_height: f32,
     texture: &Image,
 ) -> i32 {
-    let wall_position = (screen_y - wall_start) as f32 / wall_height.max(1) as f32;
+    let wall_position = (screen_y as f32 - wall_top) / projected_wall_height.max(0.0001);
     let repeated_position = (wall_position * WALL_HEIGHT_BLOCKS).fract();
 
     (repeated_position.clamp(0.0, 0.999) * texture.height() as f32) as i32

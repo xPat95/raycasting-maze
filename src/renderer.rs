@@ -112,12 +112,13 @@ pub fn render_maze_3d(
         if let Some(intersect) = cast_ray(player.x, player.y, ray_angle, maze) {
             let corrected_distance =
                 (intersect.distance * (ray_angle - player.angle).cos()).max(0.05);
-            let wall_height = (projection_plane_distance * WALL_HEIGHT_BLOCKS / corrected_distance)
-                .min(framebuffer.height as f32 * 2.0) as i32;
-            let wall_top = framebuffer.height as i32 / 2 - wall_height / 2;
-            let wall_bottom = framebuffer.height as i32 / 2 + wall_height / 2;
-            let wall_start = wall_top.max(0);
-            let wall_end = wall_bottom.min(framebuffer.height as i32);
+            let projected_wall_height =
+                projection_plane_distance * WALL_HEIGHT_BLOCKS / corrected_distance;
+            let screen_center = framebuffer.height as f32 / 2.0;
+            let wall_top = screen_center - projected_wall_height / 2.0;
+            let wall_bottom = screen_center + projected_wall_height / 2.0;
+            let visible_start = wall_top.max(0.0).ceil() as i32;
+            let visible_end = wall_bottom.min(framebuffer.height as f32).ceil() as i32;
             let column_x = (ray_index as f32 * column_width) as usize;
             let column_w = column_width.ceil() as usize;
             let wall_texture = wall_textures.get(intersect.wall);
@@ -127,9 +128,9 @@ pub fn render_maze_3d(
                 depth_buffer[x] = corrected_distance;
             }
 
-            for screen_y in wall_start..wall_end {
+            for screen_y in visible_start..visible_end {
                 let texture_y =
-                    texture_y_from_screen(screen_y, wall_top, wall_height, wall_texture);
+                    texture_y_from_screen(screen_y, wall_top, projected_wall_height, wall_texture);
                 let color = apply_ambient(wall_texture.get_color(texture_x, texture_y), visuals);
 
                 for x in column_x..(column_x + column_w).min(framebuffer.width) {
