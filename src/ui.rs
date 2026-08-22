@@ -113,19 +113,43 @@ pub fn draw_level_complete(d: &mut RaylibDrawHandle, level: &LoadedLevel) -> UiA
     );
     draw_centered_text(d, level.info.name, 130, 28, Color::YELLOW);
 
-    if level.next_level_index().is_some() {
-        if draw_button(d, "Continuar", 210, mouse, clicked) {
-            action = UiAction::Continue;
-        }
-        if draw_button(d, "Menu principal", 260, mouse, clicked) {
-            action = UiAction::BackToMain;
-        }
-    } else {
-        draw_centered_text(d, "Juego completo", 210, 30, Color::YELLOW);
-        draw_centered_text(d, "Pantalla final pendiente", 248, 22, Color::RAYWHITE);
-        if draw_button(d, "Menu principal", 312, mouse, clicked) {
-            action = UiAction::BackToMain;
-        }
+    if draw_button(d, "Continuar", 210, mouse, clicked) {
+        action = UiAction::Continue;
+    }
+    if draw_button(d, "Menu principal", 260, mouse, clicked) {
+        action = UiAction::BackToMain;
+    }
+
+    action
+}
+
+pub fn draw_victory(d: &mut RaylibDrawHandle) -> UiAction {
+    let mouse = d.get_mouse_position();
+    let clicked = d.is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT);
+    let mut action = UiAction::None;
+
+    draw_menu_background(d);
+    draw_centered_text(
+        d,
+        "¡Juego completado!",
+        58,
+        44,
+        Color::new(235, 235, 235, 255),
+    );
+    draw_centered_text(d, "Has completado los 5 niveles", 122, 24, Color::YELLOW);
+    draw_centered_text(d, "El End ha quedado atrás", 154, 22, Color::RAYWHITE);
+
+    if draw_button(d, "Jugar de nuevo", 210, mouse, clicked) {
+        action = UiAction::Play;
+    }
+    if draw_button(d, "Seleccionar nivel", 260, mouse, clicked) {
+        action = UiAction::LevelSelect;
+    }
+    if draw_button(d, "Menu principal", 310, mouse, clicked) {
+        action = UiAction::BackToMain;
+    }
+    if draw_button(d, "Salir", 360, mouse, clicked) {
+        action = UiAction::Quit;
     }
 
     action

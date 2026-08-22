@@ -71,10 +71,8 @@ fn main() -> Result<(), String> {
             game_state = GameState::MainMenu;
         }
 
-        if matches!(
-            game_state,
-            GameState::LevelComplete | GameState::GameComplete
-        ) && rl.is_key_pressed(KeyboardKey::KEY_ESCAPE)
+        if matches!(game_state, GameState::LevelComplete | GameState::Victory)
+            && rl.is_key_pressed(KeyboardKey::KEY_ESCAPE)
         {
             game_state = GameState::MainMenu;
             game_audio.stop_portal_sound();
@@ -91,7 +89,7 @@ fn main() -> Result<(), String> {
                 game_state = if level.next_level_index().is_some() {
                     GameState::LevelComplete
                 } else {
-                    GameState::GameComplete
+                    GameState::Victory
                 };
                 sync_cursor(&mut rl, game_state, &mut gameplay_cursor);
             }
@@ -150,8 +148,11 @@ fn main() -> Result<(), String> {
                 GameState::Controls => {
                     ui_action = ui::draw_controls(&mut d);
                 }
-                GameState::LevelComplete | GameState::GameComplete => {
+                GameState::LevelComplete => {
                     ui_action = ui::draw_level_complete(&mut d, &level);
+                }
+                GameState::Victory => {
+                    ui_action = ui::draw_victory(&mut d);
                 }
                 GameState::Playing => {
                     d.clear_background(Color::BLACK);
@@ -227,7 +228,7 @@ fn handle_ui_action(
                 load_level_for_playing(next_level, level, texture, rl, thread, view_mode)?;
                 *game_state = GameState::Playing;
             } else {
-                *game_state = GameState::GameComplete;
+                *game_state = GameState::Victory;
             }
         }
         UiAction::Quit => {

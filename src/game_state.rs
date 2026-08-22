@@ -5,5 +5,5 @@ pub enum GameState {
     Controls,
     Playing,
     LevelComplete,
-    GameComplete,
+    Victory,
 }
