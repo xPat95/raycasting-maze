@@ -2,6 +2,7 @@ use crate::caster::cast_ray;
 use crate::framebuffer::Framebuffer;
 use crate::maze::{Maze, Tile};
 use crate::player::Player;
+use crate::sprites::{render_exit_sprite, ExitSprites, ExitType};
 use crate::textures::{
     texture_x_from_intersect, texture_y_from_screen, FloorTexture, WallTextures, WALL_HEIGHT_BLOCKS,
 };
@@ -90,9 +91,12 @@ pub fn render_maze_3d(
     framebuffer: &mut Framebuffer,
     wall_textures: &WallTextures,
     floor_texture: &FloorTexture,
+    exit_sprites: &ExitSprites,
+    exit_type: ExitType,
 ) {
     let sky_color = Color::new(90, 150, 220, 255);
     let half_height = framebuffer.height / 2;
+    let mut depth_buffer = vec![f32::INFINITY; framebuffer.width];
 
     framebuffer.draw_rect(0, 0, framebuffer.width, half_height, sky_color);
 
@@ -118,6 +122,10 @@ pub fn render_maze_3d(
             let wall_texture = wall_textures.get(intersect.wall);
             let texture_x = texture_x_from_intersect(&intersect, ray_angle, wall_texture);
 
+            for x in column_x..(column_x + column_w).min(framebuffer.width) {
+                depth_buffer[x] = corrected_distance;
+            }
+
             for screen_y in wall_start..wall_end {
                 let texture_y =
                     texture_y_from_screen(screen_y, wall_top, wall_height, wall_texture);
@@ -129,6 +137,15 @@ pub fn render_maze_3d(
             }
         }
     }
+
+    render_exit_sprite(
+        framebuffer,
+        player,
+        exit_sprites,
+        exit_type,
+        maze.goal,
+        &depth_buffer,
+    );
 }
 
 fn render_floor(framebuffer: &mut Framebuffer, player: &Player, floor_texture: &FloorTexture) {

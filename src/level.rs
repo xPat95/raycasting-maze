@@ -1,6 +1,7 @@
 use crate::framebuffer::Framebuffer;
 use crate::maze::Maze;
 use crate::player::Player;
+use crate::sprites::ExitType;
 use crate::textures::{FloorTexture, WallTextures};
 
 #[derive(Clone, Copy)]
@@ -9,6 +10,7 @@ pub struct LevelInfo {
     pub map_path: &'static str,
     pub wall_texture_path: &'static str,
     pub floor_texture_path: &'static str,
+    pub exit_type: ExitType,
 }
 
 pub const LEVELS: [LevelInfo; 5] = [
@@ -17,30 +19,35 @@ pub const LEVELS: [LevelInfo; 5] = [
         map_path: "assets/levels/overworld.txt",
         wall_texture_path: "assets/textures/walls/Overworld",
         floor_texture_path: "assets/textures/floors/overworld.png",
+        exit_type: ExitType::OverworldCave,
     },
     LevelInfo {
         name: "Cave",
         map_path: "assets/levels/cave.txt",
         wall_texture_path: "assets/textures/walls/Cave",
         floor_texture_path: "assets/textures/floors/cave.png",
+        exit_type: ExitType::DeepCave,
     },
     LevelInfo {
         name: "Ancient City",
         map_path: "assets/levels/ancient_city.txt",
         wall_texture_path: "assets/textures/walls/Ancient City",
         floor_texture_path: "assets/textures/floors/ancient_city.png",
+        exit_type: ExitType::NetherPortal,
     },
     LevelInfo {
         name: "Nether",
         map_path: "assets/levels/nether.txt",
         wall_texture_path: "assets/textures/walls/Nether",
         floor_texture_path: "assets/textures/floors/nether.png",
+        exit_type: ExitType::EndPortal,
     },
     LevelInfo {
         name: "End",
         map_path: "assets/levels/end.txt",
         wall_texture_path: "assets/textures/walls/End",
         floor_texture_path: "assets/textures/floors/end.png",
+        exit_type: ExitType::FinalPortal,
     },
 ];
 

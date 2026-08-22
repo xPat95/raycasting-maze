@@ -61,6 +61,24 @@ impl Framebuffer {
         self.set_pixel(x, y, color);
     }
 
+    pub fn blend_pixel(&mut self, x: usize, y: usize, color: Color) {
+        if x >= self.width || y >= self.height {
+            return;
+        }
+
+        let index = (y * self.width + x) * 4;
+        let alpha = color.a as f32 / 255.0;
+        let inverse_alpha = 1.0 - alpha;
+
+        self.pixels[index] =
+            (color.r as f32 * alpha + self.pixels[index] as f32 * inverse_alpha) as u8;
+        self.pixels[index + 1] =
+            (color.g as f32 * alpha + self.pixels[index + 1] as f32 * inverse_alpha) as u8;
+        self.pixels[index + 2] =
+            (color.b as f32 * alpha + self.pixels[index + 2] as f32 * inverse_alpha) as u8;
+        self.pixels[index + 3] = 255;
+    }
+
     fn set_pixel_if_inside(&mut self, x: i32, y: i32, color: Color) {
         if x >= 0 && y >= 0 {
             self.set_pixel(x as usize, y as usize, color);

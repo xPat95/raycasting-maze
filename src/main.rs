@@ -6,6 +6,7 @@ mod maze;
 mod minimap;
 mod player;
 mod renderer;
+mod sprites;
 mod textures;
 
 use audio::GameAudio;
@@ -14,6 +15,7 @@ use minimap::draw_minimap;
 use player::update_player;
 use raylib::prelude::*;
 use renderer::{render_maze_2d, render_maze_3d, RAY_COUNT};
+use sprites::ExitSprites;
 
 pub const WINDOW_WIDTH: i32 = 760;
 pub const WINDOW_HEIGHT: i32 = 440;
@@ -39,11 +41,16 @@ fn main() -> Result<(), String> {
     let audio_device = RaylibAudio::init_audio_device()
         .map_err(|error| format!("No se pudo inicializar el audio: {error}"))?;
     let mut game_audio = GameAudio::load(&audio_device)?;
+    let mut exit_sprites = ExitSprites::load()?;
 
     let mut texture = create_framebuffer_texture(&mut rl, &thread, &level)?;
 
     print_level_info(&level);
     println!("Rayos lanzados: {RAY_COUNT}");
+    println!(
+        "Frames del portal Nether: {}",
+        exit_sprites.nether_portal_frame_count()
+    );
     println!("TAB: alternar entre vista 2D y 3D");
     println!("1-5: cambiar nivel temporalmente");
 
@@ -53,6 +60,8 @@ fn main() -> Result<(), String> {
 
         let player_moved = update_player(&mut level.player, &level.maze, &rl, dt);
         game_audio.play_steps_if_moved(player_moved);
+        game_audio.update_portal_sound(distance_to_goal(&level));
+        exit_sprites.update(dt);
 
         let _goal_reached = level.reached_goal();
         let _next_level = level.next_level_index();
@@ -83,6 +92,8 @@ fn main() -> Result<(), String> {
                 &mut level.framebuffer,
                 &level.wall_textures,
                 &level.floor_texture,
+                &exit_sprites,
+                level.info.exit_type,
             ),
         }
 
@@ -102,6 +113,15 @@ fn main() -> Result<(), String> {
     }
 
     Ok(())
+}
+
+fn distance_to_goal(level: &LoadedLevel) -> f32 {
+    let goal_x = level.maze.goal.0 as f32 + 0.5;
+    let goal_y = level.maze.goal.1 as f32 + 0.5;
+    let dx = goal_x - level.player.x;
+    let dy = goal_y - level.player.y;
+
+    (dx * dx + dy * dy).sqrt()
 }
 
 fn create_framebuffer_texture(
