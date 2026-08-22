@@ -2,6 +2,7 @@ mod audio;
 mod caster;
 mod framebuffer;
 mod game_state;
+mod input;
 mod level;
 mod maze;
 mod minimap;
@@ -13,6 +14,7 @@ mod ui;
 
 use audio::GameAudio;
 use game_state::GameState;
+use input::GamepadInput;
 use level::{load_level, LoadedLevel};
 use minimap::draw_minimap;
 use player::update_player;
@@ -35,6 +37,8 @@ fn main() -> Result<(), String> {
     let mut view_mode = ViewMode::ThreeD;
     let mut game_state = GameState::MainMenu;
     let mut gameplay_cursor = false;
+    let mut gamepad_input = GamepadInput::new();
+    let mut selected_button = 0;
 
     let (mut rl, thread) = raylib::init()
         .size(WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -61,25 +65,29 @@ fn main() -> Result<(), String> {
 
     while !rl.window_should_close() {
         let dt = rl.get_frame_time();
+        gamepad_input.update(&rl);
         game_audio.update(dt);
         exit_sprites.update(dt);
         sync_cursor(&mut rl, game_state, &mut gameplay_cursor);
 
         if matches!(game_state, GameState::LevelSelect | GameState::Controls)
-            && rl.is_key_pressed(KeyboardKey::KEY_ESCAPE)
+            && (rl.is_key_pressed(KeyboardKey::KEY_ESCAPE) || gamepad_input.cancel_pressed)
         {
             game_state = GameState::MainMenu;
+            selected_button = 0;
         }
 
         if matches!(game_state, GameState::LevelComplete | GameState::Victory)
-            && rl.is_key_pressed(KeyboardKey::KEY_ESCAPE)
+            && (rl.is_key_pressed(KeyboardKey::KEY_ESCAPE) || gamepad_input.cancel_pressed)
         {
             game_state = GameState::MainMenu;
+            selected_button = 0;
             game_audio.stop_portal_sound();
         }
 
         if game_state == GameState::Playing {
-            let player_moved = update_player(&mut level.player, &level.maze, &rl, dt);
+            let player_moved =
+                update_player(&mut level.player, &level.maze, &rl, &gamepad_input, dt);
             game_audio.play_steps_if_moved(player_moved);
             game_audio.update_portal_sound(distance_to_goal(&level));
 
@@ -94,7 +102,7 @@ fn main() -> Result<(), String> {
                 sync_cursor(&mut rl, game_state, &mut gameplay_cursor);
             }
 
-            if rl.is_key_pressed(KeyboardKey::KEY_TAB) {
+            if rl.is_key_pressed(KeyboardKey::KEY_TAB) || gamepad_input.toggle_view_pressed {
                 view_mode = match view_mode {
                     ViewMode::TwoD => ViewMode::ThreeD,
                     ViewMode::ThreeD => ViewMode::TwoD,
@@ -140,19 +148,24 @@ fn main() -> Result<(), String> {
 
             match game_state {
                 GameState::MainMenu => {
-                    ui_action = ui::draw_main_menu(&mut d);
+                    ui_action = ui::draw_main_menu(&mut d, &mut selected_button, &gamepad_input);
                 }
                 GameState::LevelSelect => {
-                    ui_action = ui::draw_level_select(&mut d);
+                    ui_action = ui::draw_level_select(&mut d, &mut selected_button, &gamepad_input);
                 }
                 GameState::Controls => {
-                    ui_action = ui::draw_controls(&mut d);
+                    ui_action = ui::draw_controls(&mut d, &mut selected_button, &gamepad_input);
                 }
                 GameState::LevelComplete => {
-                    ui_action = ui::draw_level_complete(&mut d, &level);
+                    ui_action = ui::draw_level_complete(
+                        &mut d,
+                        &level,
+                        &mut selected_button,
+                        &gamepad_input,
+                    );
                 }
                 GameState::Victory => {
-                    ui_action = ui::draw_victory(&mut d);
+                    ui_action = ui::draw_victory(&mut d, &mut selected_button, &gamepad_input);
                 }
                 GameState::Playing => {
                     d.clear_background(Color::BLACK);
@@ -175,6 +188,7 @@ fn main() -> Result<(), String> {
             &thread,
             &mut game_state,
             &mut view_mode,
+            &mut selected_button,
             &game_audio,
         )?;
         sync_cursor(&mut rl, game_state, &mut gameplay_cursor);
@@ -195,6 +209,7 @@ fn handle_ui_action(
     thread: &RaylibThread,
     game_state: &mut GameState,
     view_mode: &mut ViewMode,
+    selected_button: &mut usize,
     game_audio: &GameAudio,
 ) -> Result<bool, String> {
     match action {
@@ -203,24 +218,29 @@ fn handle_ui_action(
             game_audio.play_select();
             load_level_for_playing(0, level, texture, rl, thread, view_mode)?;
             *game_state = GameState::Playing;
+            *selected_button = 0;
         }
         UiAction::LevelSelect => {
             game_audio.play_select();
             *game_state = GameState::LevelSelect;
+            *selected_button = 0;
         }
         UiAction::Controls => {
             game_audio.play_select();
             *game_state = GameState::Controls;
+            *selected_button = 0;
         }
         UiAction::StartLevel(index) => {
             game_audio.play_select();
             load_level_for_playing(index, level, texture, rl, thread, view_mode)?;
             *game_state = GameState::Playing;
+            *selected_button = 0;
         }
         UiAction::BackToMain => {
             game_audio.play_select();
             game_audio.stop_portal_sound();
             *game_state = GameState::MainMenu;
+            *selected_button = 0;
         }
         UiAction::Continue => {
             game_audio.play_select();
@@ -230,6 +250,7 @@ fn handle_ui_action(
             } else {
                 *game_state = GameState::Victory;
             }
+            *selected_button = 0;
         }
         UiAction::Quit => {
             game_audio.play_select();
