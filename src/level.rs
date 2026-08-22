@@ -3,6 +3,14 @@ use crate::maze::Maze;
 use crate::player::Player;
 use crate::sprites::ExitType;
 use crate::textures::{FloorTexture, WallTextures};
+use raylib::prelude::*;
+
+#[derive(Clone, Copy)]
+pub struct LevelVisuals {
+    pub sky_color: Color,
+    pub ambient_light: f32,
+    pub light_tint: Color,
+}
 
 #[derive(Clone, Copy)]
 pub struct LevelInfo {
@@ -11,6 +19,7 @@ pub struct LevelInfo {
     pub wall_texture_path: &'static str,
     pub floor_texture_path: &'static str,
     pub exit_type: ExitType,
+    pub visuals: LevelVisuals,
 }
 
 pub const LEVELS: [LevelInfo; 5] = [
@@ -20,6 +29,11 @@ pub const LEVELS: [LevelInfo; 5] = [
         wall_texture_path: "assets/textures/walls/Overworld",
         floor_texture_path: "assets/textures/floors/overworld.png",
         exit_type: ExitType::OverworldCave,
+        visuals: LevelVisuals {
+            sky_color: Color::new(90, 150, 220, 255),
+            ambient_light: 1.0,
+            light_tint: Color::new(255, 255, 255, 255),
+        },
     },
     LevelInfo {
         name: "Cave",
@@ -27,6 +41,11 @@ pub const LEVELS: [LevelInfo; 5] = [
         wall_texture_path: "assets/textures/walls/Cave",
         floor_texture_path: "assets/textures/floors/cave.png",
         exit_type: ExitType::DeepCave,
+        visuals: LevelVisuals {
+            sky_color: Color::new(12, 14, 16, 255),
+            ambient_light: 0.58,
+            light_tint: Color::new(185, 195, 205, 255),
+        },
     },
     LevelInfo {
         name: "Ancient City",
@@ -34,6 +53,11 @@ pub const LEVELS: [LevelInfo; 5] = [
         wall_texture_path: "assets/textures/walls/Ancient City",
         floor_texture_path: "assets/textures/floors/ancient_city.png",
         exit_type: ExitType::NetherPortal,
+        visuals: LevelVisuals {
+            sky_color: Color::new(3, 8, 12, 255),
+            ambient_light: 0.5,
+            light_tint: Color::new(120, 190, 210, 255),
+        },
     },
     LevelInfo {
         name: "Nether",
@@ -41,6 +65,11 @@ pub const LEVELS: [LevelInfo; 5] = [
         wall_texture_path: "assets/textures/walls/Nether",
         floor_texture_path: "assets/textures/floors/nether.png",
         exit_type: ExitType::EndPortal,
+        visuals: LevelVisuals {
+            sky_color: Color::new(70, 12, 10, 255),
+            ambient_light: 0.7,
+            light_tint: Color::new(255, 135, 105, 255),
+        },
     },
     LevelInfo {
         name: "End",
@@ -48,6 +77,11 @@ pub const LEVELS: [LevelInfo; 5] = [
         wall_texture_path: "assets/textures/walls/End",
         floor_texture_path: "assets/textures/floors/end.png",
         exit_type: ExitType::FinalPortal,
+        visuals: LevelVisuals {
+            sky_color: Color::new(12, 4, 25, 255),
+            ambient_light: 0.62,
+            light_tint: Color::new(190, 145, 255, 255),
+        },
     },
 ];
 

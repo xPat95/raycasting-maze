@@ -1,6 +1,7 @@
 mod audio;
 mod caster;
 mod framebuffer;
+mod game_state;
 mod level;
 mod maze;
 mod minimap;
@@ -8,14 +9,17 @@ mod player;
 mod renderer;
 mod sprites;
 mod textures;
+mod ui;
 
 use audio::GameAudio;
+use game_state::GameState;
 use level::{load_level, LoadedLevel};
 use minimap::draw_minimap;
 use player::update_player;
 use raylib::prelude::*;
 use renderer::{render_maze_2d, render_maze_3d, RAY_COUNT};
 use sprites::ExitSprites;
+use ui::UiAction;
 
 pub const WINDOW_WIDTH: i32 = 760;
 pub const WINDOW_HEIGHT: i32 = 440;
@@ -29,6 +33,8 @@ enum ViewMode {
 fn main() -> Result<(), String> {
     let mut level = load_level(0)?;
     let mut view_mode = ViewMode::ThreeD;
+    let mut game_state = GameState::MainMenu;
+    let mut gameplay_cursor = false;
 
     let (mut rl, thread) = raylib::init()
         .size(WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -36,7 +42,6 @@ fn main() -> Result<(), String> {
         .build();
 
     rl.set_target_fps(60);
-    rl.disable_cursor();
 
     let audio_device = RaylibAudio::init_audio_device()
         .map_err(|error| format!("No se pudo inicializar el audio: {error}"))?;
@@ -57,62 +62,209 @@ fn main() -> Result<(), String> {
     while !rl.window_should_close() {
         let dt = rl.get_frame_time();
         game_audio.update(dt);
-
-        let player_moved = update_player(&mut level.player, &level.maze, &rl, dt);
-        game_audio.play_steps_if_moved(player_moved);
-        game_audio.update_portal_sound(distance_to_goal(&level));
         exit_sprites.update(dt);
+        sync_cursor(&mut rl, game_state, &mut gameplay_cursor);
 
-        let _goal_reached = level.reached_goal();
-        let _next_level = level.next_level_index();
-
-        if rl.is_key_pressed(KeyboardKey::KEY_TAB) {
-            view_mode = match view_mode {
-                ViewMode::TwoD => ViewMode::ThreeD,
-                ViewMode::ThreeD => ViewMode::TwoD,
-            };
+        if matches!(game_state, GameState::LevelSelect | GameState::Controls)
+            && rl.is_key_pressed(KeyboardKey::KEY_ESCAPE)
+        {
+            game_state = GameState::MainMenu;
         }
 
-        if let Some(level_index) = selected_level_index(&rl) {
-            level = load_level(level_index)?;
-            texture = create_framebuffer_texture(&mut rl, &thread, &level)?;
-            print_level_info(&level);
+        if matches!(
+            game_state,
+            GameState::LevelComplete | GameState::GameComplete
+        ) && rl.is_key_pressed(KeyboardKey::KEY_ESCAPE)
+        {
+            game_state = GameState::MainMenu;
+            game_audio.stop_portal_sound();
         }
 
-        match view_mode {
-            ViewMode::TwoD => render_maze_2d(
-                &level.maze,
-                &level.player,
-                &mut level.framebuffer,
-                level.cell_size,
-            ),
-            ViewMode::ThreeD => render_maze_3d(
-                &level.maze,
-                &level.player,
-                &mut level.framebuffer,
-                &level.wall_textures,
-                &level.floor_texture,
-                &exit_sprites,
-                level.info.exit_type,
-            ),
+        if game_state == GameState::Playing {
+            let player_moved = update_player(&mut level.player, &level.maze, &rl, dt);
+            game_audio.play_steps_if_moved(player_moved);
+            game_audio.update_portal_sound(distance_to_goal(&level));
+
+            if level.reached_goal() {
+                game_audio.stop_portal_sound();
+                game_audio.play_levelup();
+                game_state = if level.next_level_index().is_some() {
+                    GameState::LevelComplete
+                } else {
+                    GameState::GameComplete
+                };
+                sync_cursor(&mut rl, game_state, &mut gameplay_cursor);
+            }
+
+            if rl.is_key_pressed(KeyboardKey::KEY_TAB) {
+                view_mode = match view_mode {
+                    ViewMode::TwoD => ViewMode::ThreeD,
+                    ViewMode::ThreeD => ViewMode::TwoD,
+                };
+            }
+
+            if let Some(level_index) = selected_level_index(&rl) {
+                level = load_level(level_index)?;
+                texture = create_framebuffer_texture(&mut rl, &thread, &level)?;
+                print_level_info(&level);
+            }
         }
 
-        texture
-            .update_texture(level.framebuffer.pixels())
-            .map_err(|error| format!("No se pudo actualizar el framebuffer: {error}"))?;
+        let mut ui_action = UiAction::None;
 
-        let mut d = rl.begin_drawing(&thread);
-        d.clear_background(Color::BLACK);
-        d.draw_texture(&texture, 0, 0, Color::WHITE);
+        if game_state == GameState::Playing {
+            match view_mode {
+                ViewMode::TwoD => render_maze_2d(
+                    &level.maze,
+                    &level.player,
+                    &mut level.framebuffer,
+                    level.cell_size,
+                ),
+                ViewMode::ThreeD => render_maze_3d(
+                    &level.maze,
+                    &level.player,
+                    &mut level.framebuffer,
+                    &level.wall_textures,
+                    &level.floor_texture,
+                    &exit_sprites,
+                    level.info.exit_type,
+                    level.info.visuals,
+                ),
+            }
 
-        if let ViewMode::ThreeD = view_mode {
-            draw_minimap(&mut d, &level.maze, &level.player);
+            texture
+                .update_texture(level.framebuffer.pixels())
+                .map_err(|error| format!("No se pudo actualizar el framebuffer: {error}"))?;
         }
 
-        d.draw_text(&format!("FPS: {}", d.get_fps()), 10, 10, 20, Color::WHITE);
+        {
+            let mut d = rl.begin_drawing(&thread);
+
+            match game_state {
+                GameState::MainMenu => {
+                    ui_action = ui::draw_main_menu(&mut d);
+                }
+                GameState::LevelSelect => {
+                    ui_action = ui::draw_level_select(&mut d);
+                }
+                GameState::Controls => {
+                    ui_action = ui::draw_controls(&mut d);
+                }
+                GameState::LevelComplete | GameState::GameComplete => {
+                    ui_action = ui::draw_level_complete(&mut d, &level);
+                }
+                GameState::Playing => {
+                    d.clear_background(Color::BLACK);
+                    d.draw_texture(&texture, 0, 0, Color::WHITE);
+
+                    if let ViewMode::ThreeD = view_mode {
+                        draw_minimap(&mut d, &level.maze, &level.player);
+                    }
+
+                    d.draw_text(&format!("FPS: {}", d.get_fps()), 10, 10, 20, Color::WHITE);
+                }
+            }
+        }
+
+        let should_quit = handle_ui_action(
+            ui_action,
+            &mut level,
+            &mut texture,
+            &mut rl,
+            &thread,
+            &mut game_state,
+            &mut view_mode,
+            &game_audio,
+        )?;
+        sync_cursor(&mut rl, game_state, &mut gameplay_cursor);
+
+        if should_quit {
+            break;
+        }
     }
 
     Ok(())
+}
+
+fn handle_ui_action(
+    action: UiAction,
+    level: &mut LoadedLevel,
+    texture: &mut Texture2D,
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    game_state: &mut GameState,
+    view_mode: &mut ViewMode,
+    game_audio: &GameAudio,
+) -> Result<bool, String> {
+    match action {
+        UiAction::None => {}
+        UiAction::Play => {
+            game_audio.play_select();
+            load_level_for_playing(0, level, texture, rl, thread, view_mode)?;
+            *game_state = GameState::Playing;
+        }
+        UiAction::LevelSelect => {
+            game_audio.play_select();
+            *game_state = GameState::LevelSelect;
+        }
+        UiAction::Controls => {
+            game_audio.play_select();
+            *game_state = GameState::Controls;
+        }
+        UiAction::StartLevel(index) => {
+            game_audio.play_select();
+            load_level_for_playing(index, level, texture, rl, thread, view_mode)?;
+            *game_state = GameState::Playing;
+        }
+        UiAction::BackToMain => {
+            game_audio.play_select();
+            game_audio.stop_portal_sound();
+            *game_state = GameState::MainMenu;
+        }
+        UiAction::Continue => {
+            game_audio.play_select();
+            if let Some(next_level) = level.next_level_index() {
+                load_level_for_playing(next_level, level, texture, rl, thread, view_mode)?;
+                *game_state = GameState::Playing;
+            } else {
+                *game_state = GameState::GameComplete;
+            }
+        }
+        UiAction::Quit => {
+            game_audio.play_select();
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+fn load_level_for_playing(
+    index: usize,
+    level: &mut LoadedLevel,
+    texture: &mut Texture2D,
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    view_mode: &mut ViewMode,
+) -> Result<(), String> {
+    *level = load_level(index)?;
+    *texture = create_framebuffer_texture(rl, thread, level)?;
+    *view_mode = ViewMode::ThreeD;
+    print_level_info(level);
+
+    Ok(())
+}
+
+fn sync_cursor(rl: &mut RaylibHandle, game_state: GameState, gameplay_cursor: &mut bool) {
+    let should_capture = game_state == GameState::Playing;
+
+    if should_capture && !*gameplay_cursor {
+        rl.disable_cursor();
+        *gameplay_cursor = true;
+    } else if !should_capture && *gameplay_cursor {
+        rl.enable_cursor();
+        *gameplay_cursor = false;
+    }
 }
 
 fn distance_to_goal(level: &LoadedLevel) -> f32 {

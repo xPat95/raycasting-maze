@@ -3,10 +3,14 @@ use raylib::prelude::*;
 const MUSIC_PATH: &str = "assets/audio/music/background.mp3";
 const STEP_SOUND_PATH: &str = "assets/audio/sfx/steps.ogg";
 const PORTAL_SOUND_PATH: &str = "assets/audio/sfx/portal.ogg";
+const SELECT_SOUND_PATH: &str = "assets/audio/sfx/select.ogg";
+const LEVELUP_SOUND_PATH: &str = "assets/audio/sfx/levelup.ogg";
 
 const MUSIC_VOLUME: f32 = 0.35;
 const STEP_VOLUME: f32 = 0.65;
 const PORTAL_VOLUME: f32 = 0.6;
+const SELECT_VOLUME: f32 = 0.75;
+const LEVELUP_VOLUME: f32 = 0.75;
 const STEP_INTERVAL: f32 = 0.32;
 pub const PORTAL_SOUND_DISTANCE: f32 = 1.4;
 
@@ -14,6 +18,8 @@ pub struct GameAudio<'a> {
     music: Music<'a>,
     steps: Sound<'a>,
     portal: Sound<'a>,
+    select: Sound<'a>,
+    levelup: Sound<'a>,
     step_timer: f32,
 }
 
@@ -36,10 +42,22 @@ impl<'a> GameAudio<'a> {
             .map_err(|error| format!("No se pudo cargar el sonido de portal: {error}"))?;
         portal.set_volume(PORTAL_VOLUME);
 
+        let select = audio
+            .new_sound(SELECT_SOUND_PATH)
+            .map_err(|error| format!("No se pudo cargar el sonido de seleccion: {error}"))?;
+        select.set_volume(SELECT_VOLUME);
+
+        let levelup = audio
+            .new_sound(LEVELUP_SOUND_PATH)
+            .map_err(|error| format!("No se pudo cargar el sonido de level up: {error}"))?;
+        levelup.set_volume(LEVELUP_VOLUME);
+
         Ok(GameAudio {
             music,
             steps,
             portal,
+            select,
+            levelup,
             step_timer: STEP_INTERVAL,
         })
     }
@@ -64,5 +82,19 @@ impl<'a> GameAudio<'a> {
         } else if self.portal.is_playing() {
             self.portal.stop();
         }
+    }
+
+    pub fn stop_portal_sound(&self) {
+        if self.portal.is_playing() {
+            self.portal.stop();
+        }
+    }
+
+    pub fn play_select(&self) {
+        self.select.play();
+    }
+
+    pub fn play_levelup(&self) {
+        self.levelup.play();
     }
 }
